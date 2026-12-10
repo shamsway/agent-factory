@@ -3,6 +3,7 @@ import copy
 import io
 import json
 import os
+import pwd
 import stat
 import tempfile
 import unittest
@@ -27,7 +28,7 @@ UNMAPPED_REASON = 'root is unmapped in this user namespace; ancestor ownership c
 
 class ProtectedReadTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=Path.home())
+        self.temp = tempfile.TemporaryDirectory(dir=pwd.getpwuid(os.getuid()).pw_dir)
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.path = self.root / 'policy.json'

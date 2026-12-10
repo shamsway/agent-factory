@@ -1,5 +1,6 @@
 """Operator ownership regressions, including real chown in the Linux harness."""
 import os
+import pwd
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,7 +17,7 @@ class ExpectedOwnerTests(unittest.TestCase):
     def test_explicit_owner_and_real_publisher_owned_ancestors(self):
         # scripts/test-linux.sh runs as root: exercise actual different ownership.
         # Ordinary CI also exercises the explicit owner restriction as its own UID.
-        with tempfile.TemporaryDirectory(dir=Path.home()) as temporary:
+        with tempfile.TemporaryDirectory(dir=pwd.getpwuid(os.getuid()).pw_dir) as temporary:
             root = Path(temporary)
             publisher = root / 'publisher'
             publisher.mkdir(mode=0o700)
