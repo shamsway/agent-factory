@@ -520,7 +520,11 @@ def _proof_run(
     if dirty:  # the scope names committed blobs: never certify other bytes; nothing runs
         return "", "FAIL", (f"tracked inputs differ from HEAD {expected.head}: "
                             f"{', '.join(dirty[:20])}"), None
-    with tempfile.TemporaryDirectory(prefix="factory-mutation-proof-") as directory:
+    # Under a check wrap the check sees only the checkout (and its .factory/); host /tmp is private.
+    records = Path.cwd() / ".factory" if _check_wrap() else None
+    if records is not None:
+        records.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="factory-mutation-proof-", dir=records) as directory:
         path = Path(directory) / "proof.json"
         try:
             cmd = _trusted_mutation_command(cmd, expected.base, Path(directory))

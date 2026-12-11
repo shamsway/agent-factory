@@ -9,10 +9,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from factory import gate, mutation_scope
 from tests.test_mutation_scope import build_repo
+from tests.test_sandbox import require_bwrap
 
 ROOT = str(Path(__file__).resolve().parents[1])
 TRUSTED_RUNNER = '''from factory import mutation_scope
@@ -84,6 +86,27 @@ class GateIntegrityTest(unittest.TestCase):
             )
         self.assertEqual((passed, status), (True, "PASS"), output)
         self.assertIn(f"base={base}", binding)
+
+    def test_wrapped_proof_launcher_is_visible_inside_check_wrap(self) -> None:
+        # bwrap-sandbox.sh gives a wrapped check a private /tmp and binds only the checkout,
+        # so the proof's launcher and record must live under that checkout's .factory/.
+        require_bwrap(self)
+        base, _ = build_repo(self.root, {
+            "factory/example.py": "value = 0\n",
+            "factory/__init__.py": "",
+            "factory/mutation_scope.py": Path(mutation_scope.__file__).read_text(),
+            "scripts/mutation.py": FORGED_RUNNER,
+        }, {"factory/example.py": "value = 1\n"})
+        wrap = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+                "--tmpfs", "/tmp", "--bind", str(self.root), str(self.root), "--"]
+        config = SimpleNamespace(check_wrap=wrap, check_cmd=lambda cmd, cwd: [*wrap, *cmd])
+        with contextlib.chdir(self.root), \
+                mock.patch.object(gate, "cfg", config, create=True), \
+                mock.patch.object(gate.lifecycle, "current", return_value=None):
+            passed, output, status, _ = gate.run_mutation_proof(
+                [sys.executable, "scripts/mutation.py", "--blocking"], base,
+            )
+        self.assertEqual((passed, status), (True, "PASS"), output)
 
     def test_missing_base_producer_fails_closed_before_head_runner_executes(self) -> None:
         base, _ = build_repo(self.root, {"factory/example.py": "value = 0\n"}, {
